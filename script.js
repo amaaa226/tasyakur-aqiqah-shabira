@@ -16,6 +16,7 @@ const REKENING = [
     { bank: "BSI", nomor: "7139778628", an: "Siti Nursadiah" },
     { bank: "DANA", nomor: "085724423480", an: "Diman Sukandar" },
 ];
+const URL_SCRIPT = "https://script.google.com/macros/s/AKfycbzQcxUMEQoKXbrHc38WujMiiWYpRIXic7Kef_4BvbrYJ0FMcgOTeTlXFu4Azj2cvcFu1w/exec";
 // ==============================
 
 const $ = (s) => document.querySelector(s);
@@ -23,7 +24,7 @@ const $ = (s) => document.querySelector(s);
 document.querySelectorAll("[data-isi]").forEach((el) => (el.textContent = DATA[el.dataset.isi]));
 if ($("#peta")) $("#peta").href = LINK_MAPS;
 
-// Nama tamu dari link: home.html?to=Budi
+// Nama tamu dari link: index.html?to=Budi
 const tamu = new URLSearchParams(location.search).get("to");
 if (tamu && $("#tamu")) $("#tamu").textContent = tamu;
 
@@ -44,7 +45,6 @@ if (lagu && tombolMusik) {
     lagu.onplay = () => tombolMusik.classList.add("putar");
     lagu.onpause = () => tombolMusik.classList.remove("putar");
 
-    // Cukup 1 event klik saja (tidak dobel)
     tombolMusik.addEventListener("click", () => {
         if (lagu.paused) {
             putar();
@@ -82,7 +82,6 @@ const stopAutoScroll = () => {
     cancelAnimationFrame(timerScroll);
 };
 
-// Otomatis berhenti kalau pengunjung scroll manual / sentuh layar
 window.addEventListener("wheel", stopAutoScroll, { passive: true });
 window.addEventListener("touchstart", stopAutoScroll, { passive: true });
 
@@ -94,7 +93,6 @@ if ($("#buka")) {
         if (tombolMusik) tombolMusik.hidden = false;
         putar();
 
-        // Mulai auto-scroll setelah jeda 1 detik
         setTimeout(() => {
             mulaiAutoScroll(0.7);
         }, 1000);
@@ -122,13 +120,10 @@ if ($("#rsvp")) {
     };
 }
 
-// ===== BUKU TAMU =====
-let ucapan = [];
-try { ucapan = JSON.parse(localStorage.getItem("ucapan")) || []; } catch { }
-
-function tampilkan() {
+// ===== BUKU TAMU ONLINE (GOOGLE SHEETS) =====
+function renderUcapan(list) {
     if (!$("#daftar")) return;
-    $("#daftar").replaceChildren(...ucapan.map((u) => {
+    $("#daftar").replaceChildren(...list.map((u) => {
         const li = document.createElement("li");
         const b = document.createElement("b");
         b.textContent = u.nama;
@@ -136,16 +131,40 @@ function tampilkan() {
         return li;
     }));
 }
-tampilkan();
+
+async function muatUcapan() {
+    try {
+        const res = await fetch(URL_SCRIPT);
+        const data = await res.json();
+        renderUcapan(data);
+    } catch (err) {
+        console.log("Gagal memuat doa:", err);
+    }
+}
+muatUcapan();
 
 if ($("#doa")) {
-    $("#doa").onsubmit = (e) => {
+    $("#doa").onsubmit = async (e) => {
         e.preventDefault();
         const f = new FormData(e.target);
-        ucapan.unshift({ nama: f.get("nama"), pesan: f.get("pesan") });
-        try { localStorage.setItem("ucapan", JSON.stringify(ucapan)); } catch { }
-        tampilkan();
-        e.target.reset();
+        const payload = { nama: f.get("nama"), pesan: f.get("pesan") };
+        const btn = e.target.querySelector("button");
+        if (btn) btn.disabled = true;
+
+        try {
+            await fetch(URL_SCRIPT, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "text/plain" },
+                body: JSON.stringify(payload),
+            });
+            e.target.reset();
+            setTimeout(muatUcapan, 1000);
+        } catch (err) {
+            alert("Gagal mengirim doa, coba lagi ya.");
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     };
 }
 
